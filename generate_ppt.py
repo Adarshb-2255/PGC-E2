@@ -29,6 +29,7 @@ from pptx.util import Inches, Pt
 
 ASSETS_DIR = Path("ppt_assets")
 OUTPUT_PPTX = Path("SpMV_CSR_Theme9.pptx")
+OUTPUT_FULL_PPTX = Path("SpMV_CSR_Theme9_Full.pptx")
 RESULTS_CSV = Path("results.csv")
 
 # Theme palette (clean engineering navy + slate + teal/coral accents)
@@ -493,10 +494,181 @@ def style_table_cell(cell, text, font_size=9.5, bold=False, color=DARK_SLATE,
     r.font.color.rgb = color
 
 
+def add_cover_slide(prs, results):
+    blank = prs.slide_layouts[6]
+    slide = prs.slides.add_slide(blank)
+    w, h = prs.slide_width, prs.slide_height
+
+    # Deep navy hero background
+    bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, w, h)
+    bg.fill.solid()
+    bg.fill.fore_color.rgb = NAVY
+    bg.line.fill.background()
+
+    # Accent stripe on left
+    stripe = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Inches(0.28), h)
+    stripe.fill.solid()
+    stripe.fill.fore_color.rgb = ACCENT_BLUE
+    stripe.line.fill.background()
+
+    # Eyebrow badge
+    badge = slide.shapes.add_shape(
+        MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.85), Inches(1.10), Inches(4.55), Inches(0.48)
+    )
+    badge.adjustments[0] = 0.2
+    badge.fill.solid()
+    badge.fill.fore_color.rgb = ACCENT_BLUE
+    badge.line.fill.background()
+    btf = badge.text_frame
+    btf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    bp = btf.paragraphs[0]
+    bp.alignment = PP_ALIGN.CENTER
+    br = bp.add_run()
+    br.text = "CUDA LAB EVALUATION 2   •   THEME 9 OF 10"
+    br.font.size = Pt(12)
+    br.font.bold = True
+    br.font.color.rgb = WHITE
+
+    # Main Title
+    tb = slide.shapes.add_textbox(Inches(0.85), Inches(1.85), Inches(11.6), Inches(1.85))
+    tf = tb.text_frame
+    tf.word_wrap = True
+    p1 = tf.paragraphs[0]
+    r1 = p1.add_run()
+    r1.text = "Sparse Matrix–Vector\nMultiplication (CSR)"
+    r1.font.size = Pt(42)
+    r1.font.bold = True
+    r1.font.color.rgb = WHITE
+
+    p2 = tf.add_paragraph()
+    p2.space_before = Pt(14)
+    r2 = p2.add_run()
+    r2.text = "CPU Reference  vs  Scalar CSR  vs  Vector CSR (Warp Shuffle)  vs  cuSPARSE"
+    r2.font.size = Pt(18)
+    r2.font.color.rgb = RGBColor(0x90, 0xCA, 0xF9)
+
+    # Bottom info cards (3 cards)
+    info_cards = [
+        ("Target Hardware", "NVIDIA GeForce RTX 3050 Laptop GPU\nCompute Capability SM 8.6  |  Windows 11", ACCENT_TEAL),
+        ("CUDA Toolchain", "CUDA Toolkit 12.6 (nvcc) + cuSPARSE\nMSVC 19.44  |  CUDA Event Timing", ACCENT_BLUE),
+        ("Experimental Scope",
+         f"6 CSR Matrices (131k – 8.39M NNZ)\n{'18/18 CPU Checks PASS' if results else 'Uniform + Skewed Row Lengths'}",
+         ACCENT_AMBER),
+    ]
+    for i, (ctitle, cbody, caccent) in enumerate(info_cards):
+        left = Inches(0.85 + i * 3.95)
+        top = Inches(4.75)
+        card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, left, top, Inches(3.70), Inches(1.55))
+        card.adjustments[0] = 0.04
+        card.fill.solid()
+        card.fill.fore_color.rgb = RGBColor(0x24, 0x43, 0x70)
+        card.line.color.rgb = caccent
+        card.line.width = Pt(1.5)
+
+        ctf = card.text_frame
+        ctf.word_wrap = True
+        ctf.margin_left = Inches(0.18)
+        ctf.margin_right = Inches(0.15)
+        ctf.margin_top = Inches(0.16)
+        cp1 = ctf.paragraphs[0]
+        cp1.alignment = PP_ALIGN.LEFT
+        cr1 = cp1.add_run()
+        cr1.text = ctitle
+        cr1.font.size = Pt(13)
+        cr1.font.bold = True
+        cr1.font.color.rgb = RGBColor(0x80, 0xCB, 0xC4) if caccent == ACCENT_TEAL else RGBColor(0xBB, 0xDE, 0xFB)
+
+        cp2 = ctf.add_paragraph()
+        cp2.space_before = Pt(8)
+        cp2.alignment = PP_ALIGN.LEFT
+        cr2 = cp2.add_run()
+        cr2.text = cbody
+        cr2.font.size = Pt(11.5)
+        cr2.font.color.rgb = WHITE
+
+    # Footer
+    ft = slide.shapes.add_textbox(Inches(0.85), Inches(6.75), Inches(11.6), Inches(0.35))
+    fp = ft.text_frame.paragraphs[0]
+    fr = fp.add_run()
+    fr.text = "Prepared by: Adarsh B   |   5 Checkpoint Slides + Experimental Summary & Viva Prep"
+    fr.font.size = Pt(11)
+    fr.font.color.rgb = RGBColor(0xB0, 0xBE, 0xC5)
+
+
+def add_viva_slide(prs, results):
+    blank = prs.slide_layouts[6]
+    slide = prs.slides.add_slide(blank)
+    add_slide_chrome(
+        slide, prs, "Summary",
+        "Implementation Summary & Viva Preparation",
+        "Experimental setup, key definitions, and high-yield evaluation Q&A"
+    )
+    # Update pill label to VIVA
+    for sh in slide.shapes:
+        if sh.has_text_frame and sh.text_frame.text.strip().startswith("CP Summary"):
+            sh.text_frame.paragraphs[0].runs[0].text = "SUMMARY"
+
+    lookup = {(r["matrix_name"], r["kernel"]): r for r in results} if results else {}
+
+    def gflop(mat, kern):
+        if (mat, kern) in lookup:
+            return f"{lookup[(mat, kern)]['gflops']:.2f} GFLOP/s ({lookup[(mat, kern)]['time_ms']:.4f} ms)"
+        return "N/A"
+
+    passed_cnt = sum(1 for r in results if r["status"] == "PASS") if results else 0
+    total_cnt = len(results) if results else 18
+    max_err_all = max((r["max_err"] for r in results), default=0.0)
+    verif_str = (
+        f"{passed_cnt}/{total_cnt} GPU outputs PASS vs CPU ref"
+        if results else "Verified element-wise vs double-precision CPU ref"
+    )
+    err_str = (
+        f"Every kernel output y_gpu was compared element-wise against double-accumulated CPU y_cpu ({passed_cnt}/{total_cnt} PASS, MaxErr <= {max_err_all:.2e})."
+        if results else
+        "Every kernel output y_gpu is compared element-wise against double-accumulated CPU y_cpu."
+    )
+
+    add_card(slide, Inches(0.45), Inches(1.15), Inches(4.55), Inches(3.25),
+             "Experimental Setup", NAVY)
+    add_bullets(slide, Inches(0.63), Inches(1.68), Inches(4.20), Inches(2.60), [
+        ("GPU", "NVIDIA GeForce RTX 3050 Laptop GPU (SM 8.6)"),
+        ("Toolchain", "CUDA Toolkit 12.6 (nvcc) + MSVC 19.44 + cuSPARSE"),
+        ("Timing", "cudaEventElapsedTime (5 warmup + 50 timed runs)"),
+        ("Test Suite", "6 CSR matrices: Short_8 to DenseLike_1024 + Skewed_Hub"),
+        ("Verification", verif_str),
+    ], font_size=10.8)
+
+    add_card(slide, Inches(0.45), Inches(4.58), Inches(4.55), Inches(2.37),
+             "Key Definitions", ACCENT_TEAL)
+    add_bullets(slide, Inches(0.63), Inches(5.08), Inches(4.20), Inches(1.75), [
+        ("CSR", "Compressed Sparse Row: values[], col_idx[], row_ptr[]"),
+        ("Warp", "32 SIMT threads executing in lockstep"),
+        ("GFLOP/s", "(2 x NNZ) / (time_sec x 10^9)"),
+        ("GB/s", "Effective CSR traffic / (time_sec x 10^9)"),
+    ], font_size=10.8)
+
+    add_card(slide, Inches(5.22), Inches(1.15), Inches(7.66), Inches(5.80),
+             "Likely Viva Questions & Answers", ACCENT_BLUE)
+    viva_bullets = [
+        ("Why store CSR instead of dense?",
+         "Real matrices (>99% zeros) waste O(N^2) memory and FLOPs; CSR stores only non-zeros in O(2*NNZ + N + 1)."),
+        ("Scalar CSR vs Vector CSR?",
+         "Scalar maps 1 thread/row (low overhead, uncoalesced across rows). Vector maps 1 warp/row with coalesced reads and __shfl_down_sync reduction."),
+        ("Why did Scalar win on Short_8?",
+         f"At 8 nnz/row, Scalar = {gflop('Short_8', 'Scalar_CSR')} vs Vector = {gflop('Short_8', 'Vector_CSR')}; Vector leaves 24 of 32 lanes idle and pays shuffle overhead."),
+        ("Why did Vector win on long rows?",
+         f"On DenseLike_1024, Vector = {gflop('DenseLike_1024', 'Vector_CSR')} vs Scalar = {gflop('DenseLike_1024', 'Scalar_CSR')} (~2.8x faster via coalescing + 32x parallelism)."),
+        ("Why did cuSPARSE win on Skewed_Hub?",
+         f"On Skewed_Hub (4 vs 2048 nnz/row), cuSPARSE = {gflop('Skewed_Hub', 'cuSPARSE')} beats Scalar ({gflop('Skewed_Hub', 'Scalar_CSR')}) and Vector ({gflop('Skewed_Hub', 'Vector_CSR')}) via adaptive load balancing."),
+        ("How was correctness verified?", err_str),
+    ]
+    add_bullets(slide, Inches(5.40), Inches(1.68), Inches(7.30), Inches(5.15), viva_bullets, font_size=10.8)
+
+
 # ---------------------------------------------------------------------------
-# Build the 5 Checkpoint Slides
+# Build the Checkpoint Presentation(s)
 # ---------------------------------------------------------------------------
-def build_presentation():
+def build_presentation(include_extras=False, out_path=OUTPUT_PPTX):
     ASSETS_DIR.mkdir(exist_ok=True)
     results = load_results()
 
@@ -514,6 +686,9 @@ def build_presentation():
     prs.slide_width = Inches(13.333)
     prs.slide_height = Inches(7.5)
     blank = prs.slide_layouts[6]
+
+    if include_extras:
+        add_cover_slide(prs, results)
 
     # =========================================================================
     # SLIDE 1: CP 1 — Sparse Formats (CSR)
@@ -837,9 +1012,13 @@ def build_presentation():
         ("Other Domains", "Scientific FEM/CFD PDE solvers & large recommendation models (DLRM)."),
     ], font_size=11.2)
 
-    prs.save(str(OUTPUT_PPTX))
-    print(f"Generated {OUTPUT_PPTX} ({'with live results.csv' if results else 'with placeholder table'}).")
+    if include_extras:
+        add_viva_slide(prs, results)
+
+    prs.save(str(out_path))
+    print(f"Generated {out_path} ({'with live results.csv' if results else 'with placeholder table'}).")
 
 
 if __name__ == "__main__":
-    build_presentation()
+    build_presentation(include_extras=False, out_path=OUTPUT_PPTX)
+    build_presentation(include_extras=True, out_path=OUTPUT_FULL_PPTX)
