@@ -1,0 +1,9 @@
+*.exe
+*.lib
+*.exp
+*.obj
+*.pdb
+*.ilk
+spmv_csr
+__pycache__/
+.ipynb_checkpoints/
